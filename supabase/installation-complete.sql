@@ -162,7 +162,12 @@ create table community_memberships (
   joined_at timestamptz not null default now(),
   revoked_at timestamptz,
   -- Une seule adhesion par personne et par communaute.
-  unique (community_id, user_id)
+  unique (community_id, user_id),
+  -- Referencee par les cles etrangeres composites de membership_skills,
+  -- event_team_members et assignments. Declaree ici et non par un `alter`
+  -- plus loin : une contrainte ajoutee apres la table qui la reference fait
+  -- echouer la migration (42830), et l'erreur ne se voit qu'a l'execution.
+  unique (id, community_id)
 );
 
 create index community_memberships_by_user on community_memberships (user_id, status);
@@ -196,7 +201,9 @@ create table skills (
   id uuid primary key default gen_random_uuid(),
   community_id uuid not null references communities (id) on delete cascade,
   label text not null check (length(trim(label)) > 0),
-  unique (community_id, label)
+  unique (community_id, label),
+  -- Referencee par membership_skills, cree juste apres.
+  unique (id, community_id)
 );
 
 create table membership_skills (
@@ -214,10 +221,6 @@ create table membership_skills (
 
 -- Les equipes n'apparaissent pas ici : elles appartiennent a un evenement
 -- (voir event_teams). Une communaute n'a pas de liste d'equipes durables.
-
--- Cles uniques composites, requises par les references ci-dessus.
-alter table community_memberships add unique (id, community_id);
-alter table skills add unique (id, community_id);
 
 -- ---------------------------------------------------------------------------
 -- Modeles de planning
