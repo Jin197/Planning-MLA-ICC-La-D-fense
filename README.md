@@ -83,6 +83,7 @@ Pour une visite guidee complete, suivez
 | `npm run seed` | Installe les donnees fictives |
 | `npm run reset:demo` | Vide la demonstration |
 | `npm run outbox` | Traite la file d'emails et imprime un rapport honnete |
+| `npm run migrate` | Applique les migrations Supabase, verifie RLS. `-- --plan` n'ecrit rien |
 | `npm run analyse:classeur` | Analyse un classeur et imprime un resume, sans rien ecrire |
 
 ### Etat de la verification

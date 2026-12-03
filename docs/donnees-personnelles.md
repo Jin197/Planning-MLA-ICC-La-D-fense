@@ -89,9 +89,27 @@ ce choix reste ouvert.
 
 ### a. Le responsable
 
-**A TRANCHER.** Nom de l'eglise, adresse, et **une adresse email de
-contact** a laquelle quelqu'un repond vraiment. Cette adresse figurera dans
-l'information des personnes.
+**Tranche le 3 decembre 2026 : l'admin.** C'est l'administrateur de la
+communaute qui repond des donnees de son ministere, et c'est coherent avec
+le code : lui seul voit les emails et les adhesions, et lui seul peut
+supprimer un membre.
+
+Deux precisions restent necessaires avant de publier, et elles ne sont pas
+des formalites :
+
+- **Le texte publie doit nommer l'eglise, pas un role.** « L'admin » designe
+  qui agit au quotidien ; la personne qui ecrit pour demander la suppression
+  de ses donnees doit pouvoir s'adresser a une entite identifiee, avec une
+  adresse. Un role sans nom n'est pas une adresse.
+- **Il faut une adresse email a laquelle quelqu'un repond vraiment.** Celle
+  de l'admin en poste, ou mieux une adresse de fonction qui survit a un
+  changement d'admin.
+
+Consequence a noter : **plusieurs admins veut dire plusieurs personnes qui
+voient les emails de l'equipe.** Le code le permet deja et protege le dernier
+admin d'une suppression accidentelle. Ce n'est pas un defaut, mais cela doit
+figurer dans le texte publie : les membres ont le droit de savoir combien de
+personnes voient leurs coordonnees.
 
 ### b. La base legale
 
