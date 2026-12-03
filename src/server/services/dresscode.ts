@@ -258,6 +258,7 @@ export async function uploadMoodboard(
     const storagePath = await storage.write(
       `${communityId}/${input.eventId}/${id}.${extension}`,
       input.contenu,
+      mimeReel,
     );
 
     const asset: EventAsset = {

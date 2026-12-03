@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useId, useState, useTransition } from "react";
 import { Search, UserPlus } from "lucide-react";
 import { actionAffecter, chargerCandidats } from "./actions";
-import { ETAT_INITIAL } from "@/lib/form";
+import { ETAT_INITIAL, type FormState } from "@/lib/form";
 import { describeConflict } from "@/domain/conflicts";
 import type { CandidateView } from "@/server/services/assignments";
 import { Button, SubmitButton } from "@/components/ui/button";
@@ -36,9 +36,23 @@ export function SelecteurMembre({
   const [candidats, setCandidats] = useState<CandidateView[]>([]);
   const [erreurChargement, setErreurChargement] = useState<string | null>(null);
   const [chargement, demarrer] = useTransition();
-  const [etat, action] = useActionState(actionAffecter, ETAT_INITIAL);
   const [choisi, setChoisi] = useState<CandidateView | null>(null);
   const panneauId = useId();
+
+  // Une affectation reussie referme le panneau et oublie la personne
+  // choisie. Fait dans le deroulement de l'action, et non dans un effet qui
+  // observerait son resultat apres coup : un effet relancait un rendu.
+  const [etat, action] = useActionState(
+    async (precedent: FormState, data: FormData): Promise<FormState> => {
+      const resultat = await actionAffecter(precedent, data);
+      if (resultat.status === "succes") {
+        setChoisi(null);
+        setOuvert(false);
+      }
+      return resultat;
+    },
+    ETAT_INITIAL,
+  );
 
   useEffect(() => {
     if (!ouvert) return;
@@ -57,13 +71,6 @@ export function SelecteurMembre({
     });
   }, [ouvert, tous, recherche, communityId, slotId]);
 
-  // Une affectation reussie referme le panneau.
-  useEffect(() => {
-    if (etat.status === "succes") {
-      setChoisi(null);
-      setOuvert(false);
-    }
-  }, [etat.status]);
 
   const exceptionRequise =
     choisi !== null &&

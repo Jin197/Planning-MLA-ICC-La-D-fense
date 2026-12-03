@@ -1,0 +1,54 @@
+name: Envoi des emails en attente
+
+# La tache planifiee de Vercel ne passe qu'une fois par jour sur le plan
+# Hobby. Celle-ci appelle la meme route plus souvent, gratuitement. Les deux
+# coexistent : le traitement est idempotent, un double appel ne double pas un
+# envoi. Voir docs/planification-outbox.md.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: outbox
+  cancel-in-progress: false
+
+jobs:
+  declencher:
+    name: Declencher le worker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Appeler la route
+        env:
+          SITE: ${{ secrets.DIAPASON_SITE_URL }}
+          SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          # Un workflow qui echoue sans dire pourquoi coute plus de temps
+          # qu'il n'en fait gagner : on nomme le secret manquant.
+          if [ -z "$SITE" ] || [ -z "$SECRET" ]; then
+            echo "::warning::DIAPASON_SITE_URL ou CRON_SECRET n'est pas declare dans les secrets du depot. Rien n'a ete appele."
+            exit 0
+          fi
+
+          reponse=$(mktemp)
+          code=$(curl --silent --show-error --max-time 120 \
+            --output "$reponse" --write-out "%{http_code}" \
+            --header "Authorization: Bearer $SECRET" \
+            "$SITE/api/cron/outbox")
+
+          echo "Code HTTP : $code"
+          cat "$reponse"
+          echo
+
+          case "$code" in
+            200) ;;
+            401) echo "::error::Secret refuse : CRON_SECRET differe de celui du deploiement."; exit 1 ;;
+            503) echo "::error::CRON_SECRET n'est pas configure cote Vercel : la route reste fermee."; exit 1 ;;
+            *)   echo "::error::Reponse inattendue ($code)."; exit 1 ;;
+          esac
+
+          # `configured: false` veut dire que rien n'est parti. Ce n'est pas
+          # une panne du declencheur, mais il faut le voir.
+          if grep -q '"configured":false' "$reponse"; then
+            echo "::warning::Aucun fournisseur d'email configure : les taches restent enregistrees, aucun email n'est parti."
+          fi

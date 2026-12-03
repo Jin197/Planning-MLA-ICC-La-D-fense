@@ -76,7 +76,14 @@ export function Moodboard({
                 key={visuel.id}
                 className="overflow-hidden rounded-[var(--radius-doux)] bg-ivoire-fonce/60"
               >
-                {/* Image servie par une route authentifiee, jamais depuis public/. */}
+                {/*
+                  Image servie par une route authentifiee, jamais depuis
+                  public/. `next/image` ne convient pas ici : l'optimiseur
+                  irait chercher l'URL depuis le serveur, sans les cookies du
+                  demandeur, et mettrait en cache sur le CDN un visuel qui
+                  doit rester prive.
+                */}
+                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/api/c/${communityId}/visuels/${visuel.id}`}
                   alt={visuel.alt}

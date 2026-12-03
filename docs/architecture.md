@@ -99,6 +99,27 @@ L'interface ne nomme jamais le fournisseur : elle lit ce qu'il sait faire
 (`sendsAccountEmails`, `resetStyle`) et s'adapte. C'est ce qui evite qu'une
 page affiche un jeton la ou il n'en existe pas.
 
+### `src/server/storage`
+
+Troisieme application du meme principe, et la plus courte : un contrat,
+`StoragePort`, implemente deux fois.
+
+| | Demonstration | Supabase |
+| --- | --- | --- |
+| Ou | `.data/assets/`, hors de `public/` | Bucket prive `visuels` |
+| Qui refuse un acces | Le service, par `requireActiveMembership` | Le service **et** les politiques du bucket |
+| Survit a un redeploiement | Non | Oui |
+
+Le disque local ne convenait pas a un hebergement sans disque persistant :
+sur Vercel le systeme de fichiers est recree a chaque deploiement, et les
+visuels auraient disparu sans que rien ne le signale.
+
+Les politiques du bucket s'appuient sur une convention de chemin,
+`<communaute>/<evenement>/<visuel>.<ext>`, dont le premier segment donne la
+communaute. Elles sont redondantes avec la verification du service, et c'est
+voulu : une erreur dans l'application ne doit pas suffire a ouvrir les
+visuels de toutes les communautes.
+
 ### `src/server/data`
 
 Un contrat unique, `DataAdapter`, implemente deux fois.
@@ -124,6 +145,10 @@ worker d'emails. Un test de structure
 (`tests/unit/authentification.test.ts`) verifie qu'aucun autre fichier ne le
 demande — sur un chemin atteignable depuis le navigateur, ce serait une
 faille.
+
+La fabrique de ces clients vit dans `supabase/client.ts`, et non dans
+l'adaptateur : le stockage des visuels a besoin du meme arbitrage, et il ne
+doit exister qu'une fois.
 
 Les deux adaptateurs partagent les memes signatures, y compris les cinq
 operations critiques exposees par `rpc` :
@@ -176,6 +201,27 @@ un nouveau.
 
 Sans fournisseur configure, les taches restent `enregistre` et aucune
 interface n'affiche « email envoye ».
+
+### Qui declenche le worker
+
+Une outbox sans declencheur est une file ou les messages s'accumulent sans
+jamais partir. Trois chemins l'appellent, tous vers le meme code :
+
+| | Comment | Pour quoi |
+| --- | --- | --- |
+| A la main | `npm run outbox` | Developpement |
+| Tache planifiee | `vercel.json` vers `/api/cron/outbox` | Filet de securite quotidien |
+| Appel externe | `.github/workflows/outbox.yml` | Reactivite, toutes les 15 minutes |
+
+Les deux derniers coexistent parce que le plan Hobby de Vercel limite les
+taches planifiees a **une execution par jour**, et qu'une expression plus
+frequente fait echouer le deploiement au lieu d'etre ignoree. Le cumul est
+sans danger : le traitement est idempotent.
+
+La route tourne hors session et le worker contourne RLS. Elle est donc fermee
+par un secret partage, compare a temps constant, et **refuse de travailler
+quand aucun secret n'est configure** plutot que de rester ouverte. Voir
+[planification-outbox.md](planification-outbox.md).
 
 ## Temps
 

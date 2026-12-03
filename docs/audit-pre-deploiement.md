@@ -3,11 +3,17 @@
 Etabli le 3 decembre 2026, sur le commit `a802bf9`. Chaque constat est
 verifiable : le fichier et la ligne sont cites.
 
-> **Mis a jour le 3 decembre 2026.** Supabase Auth a depuis ete adopte. Les
-> deux manques les plus graves du point 1 — l'absence d'authentification et
-> l'absence de jeton — sont leves. Les constats correspondants sont
-> conserves, barres, pour garder la trace de ce qui a ete corrige. Ce qui
+> **Mis a jour le 3 decembre 2026**, deux fois dans la journee. Ont ete
+> leves depuis l'audit initial : l'authentification et le jeton (1a et 1b),
+> l'absence de declencheur d'emails (point 2), l'absence d'integration
+> continue (point 3), le stockage sur disque local et `npm run lint`. Les
+> constats corriges sont conserves, barres, pour garder la trace. Ce qui
 > reste ouvert est signale **Toujours ouvert**.
+>
+> Il reste **trois** blocages, et un seul est du code : l'atomicite des
+> ecritures (1c), l'execution des migrations (1d) et le cadre des donnees
+> personnelles (point 4). Les deux derniers attendent respectivement un
+> projet Supabase et une decision de l'eglise.
 
 ---
 
@@ -38,9 +44,10 @@ personnelles.
 | Migrations executees sur une base | **aucune** |
 | Email reel envoye | **aucun** |
 
-*Chiffres de l'audit initial. Apres l'adoption de Supabase Auth : 281 tests
-unitaires et d'integration, 72 tests de navigateur, build de production
-toujours au vert.*
+*Chiffres de l'audit initial. Au terme de la journee : **288** tests
+unitaires et d'integration, 72 tests de navigateur, `npm run lint` repare et
+au vert, build de production au vert -- et les trois qui tournent desormais
+en integration continue a chaque poussee.*
 
 ---
 
@@ -156,26 +163,58 @@ d'authentification sont ecrits et relus, mais aucune base ne les a jamais
 acceptes. Une erreur de syntaxe ou une dependance d'ordre ne se verra qu'au
 premier `psql`. C'est maintenant la premiere chose a faire.
 
-### 2. Aucun email ne part — *bloquant pour l'usage reel*
+### 2. Aucun email ne part — *partiellement leve*
 
-L'outbox transactionnelle fonctionne et est testee : la notification et la
-tache d'envoi sont ecrites avec la modification metier. Mais :
+**~~Rien ne declenche le worker.~~ — corrige.** La route `/api/cron/outbox`
+declenche le worker, protegee par un secret partage compare a temps
+constant. Sans `CRON_SECRET` configure, elle repond 503 et refuse de
+travailler plutot que de rester ouverte : le worker contourne RLS. Quatre
+tests couvrent ces refus.
 
-- le fournisseur (Resend) est ecrit derriere une interface et **jamais
-  exerce** — aucune cle, aucun envoi, aucun rebond observe ;
-- **rien ne declenche le worker** : `npm run outbox` est manuel. En
-  production il faut une tache planifiee, qui n'existe pas.
+Deux declencheurs l'appellent : la tache planifiee de `vercel.json` et un
+workflow GitHub toutes les 15 minutes. Le second existe parce que le plan
+Hobby de Vercel **limite les taches a une fois par jour**, et qu'une
+expression plus frequente fait echouer le deploiement au lieu d'etre
+ignoree. Voir [planification-outbox.md](planification-outbox.md).
 
-Concretement : un admin ouvre la collecte, les membres ne recoivent rien.
-C'est le mecanisme central de l'application.
+**Le fournisseur (Resend) reste jamais exerce. — Toujours ouvert.** Aucune
+cle, aucun envoi, aucun rebond observe. Le worker rapporte honnetement
+`configured: false` et laisse les taches en etat `enregistre` :
+l'application ne pretend jamais avoir envoye ce qu'elle n'a pas envoye.
 
-### 3. Aucun hebergement, aucune integration continue — *bloquant*
+### 3. Aucun hebergement, aucune integration continue — *partiellement leve*
 
-Pas de `vercel.json`, pas de `Dockerfile`, **pas de `.github/workflows`**.
-Les 350 tests ne tournent que sur cette machine, a la main. Rien ne garantit
-qu'une modification future ne casse pas ce qui marche aujourd'hui.
+**~~Pas de `.github/workflows`.~~ — corrige.**
+`.github/workflows/verify.yml` fait tourner types, lint, tests, build et les
+72 parcours au navigateur sur chaque poussee et chaque demande de fusion. Il
+conserve les traces Playwright en cas d'echec, sans quoi un echec distant
+n'est qu'une ligne rouge. `npm ci` a ete eprouve dans un dossier vierge :
+l'integration continue ne cassera pas au premier essai.
 
-### 4. Donnees personnelles : rien n'est cadre — *bloquant juridiquement*
+En integration continue, les parcours utilisent le Chromium de Playwright et
+non Edge : le CDN y est joignable, contrairement a ce poste.
+
+**L'hebergement n'est pas fait. — Toujours ouvert.** `vercel.json` est
+ecrit, mais aucun projet Vercel n'existe. C'est desormais une suite de
+clics, decrite dans [mise-en-production.md](mise-en-production.md) : il n'y
+a plus de code a ecrire pour cela.
+
+### 4. Donnees personnelles : instruit, pas decide — *toujours bloquant*
+
+**Ce qui a change** : [donnees-personnelles.md](donnees-personnelles.md)
+inventorie, table par table et verifie dans le schema, tout ce que
+l'application conserve, nomme les trois sous-traitants, propose des durees
+de conservation et contient un brouillon du texte a publier. Les points qui
+n'appartiennent qu'a l'eglise y sont marques **A TRANCHER**.
+
+**Ce qui n'a pas change** : rien n'est decide, rien n'est publie, et
+**aucune tache n'applique les durees proposees**. Il ne faut pas annoncer
+une duree que le systeme n'applique pas. Une fois les durees validees, elles
+s'ecrivent en SQL et s'ajoutent a la tache planifiee : une demi-journee.
+
+*Constat initial, conserve :*
+
+**Rien n'est cadre.**
 
 L'application va contenir les noms, emails et **motifs d'indisponibilite** de
 personnes reelles. Les motifs sont techniquement bien proteges — table
@@ -197,9 +236,9 @@ vraies personnes y entrent leurs donnees.
 
 | Point | Etat | Consequence |
 | --- | --- | --- |
-| Visuels de moodboard | Disque local `.data/assets` | Perdus a chaque redeploiement ; le bucket Supabase prive n'est pas branche |
-| `SUPABASE_SECRET_KEY` | Declaree dans `.env.example`, **jamais lue** | Le worker d'emails en aura besoin pour contourner RLS |
-| `npm run lint` | **Cassé** — `next lint` n'existe plus, aucune config ESLint | `npm run verify` ne verifie donc que les types et les tests |
+| Visuels de moodboard | ~~Disque local~~ **Bucket prive Supabase**, avec ses politiques | Corrige. C'etait un vrai blocage : sur Vercel le disque est recree a chaque deploiement, les moodboards auraient disparu |
+| `SUPABASE_SECRET_KEY` | ~~Jamais lue~~ **Lue par le worker** | Corrige avec Supabase Auth |
+| `npm run lint` | ~~Casse~~ **ESLint 10, configuration a plat** | Corrige, et il a trouve deux vrais defauts React que les types ne voyaient pas : un `setState` dans un effet, deux fois, qui relancait un rendu |
 | Discussion en temps reel | Non branchee | Il faut recharger pour voir un nouveau message |
 | Accessibilite | Contrastes testes, **pas d'audit outille** | Ni axe ni Lighthouse n'ont tourne |
 | Sauvegarde / restauration | Procedure ecrite, **jamais eprouvee** | On ne sait pas combien de temps prend une restauration |
@@ -218,21 +257,27 @@ suivante.
 2. ~~**Transmettre le jeton.**~~ **Fait** : le client est construit a partir
    des cookies de la requete.
 
-3. **Rendre les ecritures atomiques.** Soit en portant les ecritures
-   composites en fonctions SQL comme les cinq existantes, soit en acceptant
-   explicitement le risque, ecrit quelque part, pour les ecritures ou il est
-   tolerable. Ne pas laisser la question sans reponse.
-
-4. **Executer les migrations** sur un projet de test et **rejouer les
+3. **Executer les migrations** sur un projet de test et **rejouer les
    scenarios de `scenarios-utilisation.md` avec deux comptes**. C'est la que
    se verra si RLS protege vraiment : un membre ne doit lire ni le motif d'un
-   autre, ni une affectation non publiee.
+   autre, ni une affectation non publiee. Cette etape est passee devant
+   l'atomicite, parce que rien d'autre ne peut etre eprouve avant elle.
+
+4. **Rendre les ecritures atomiques**, une fois la base sous la main. Soit en
+   portant les ecritures composites en fonctions SQL comme les cinq
+   existantes, soit en acceptant explicitement le risque, ecrit quelque part,
+   pour les ecritures ou il est tolerable. Le faire avant l'etape 3
+   voudrait dire ecrire du SQL que rien ne peut verifier : cela ajouterait un
+   risque au lieu d'en retirer un.
 
 Ensuite, en parallele :
 
-5. Brancher Resend, envoyer un premier email reel, planifier le worker.
-6. Mettre en place l'integration continue, puis deployer.
-7. Ecrire l'information des personnes et la politique de conservation.
+5. Brancher Resend et envoyer un premier email reel. Le declencheur, lui,
+   est deja ecrit.
+6. Deployer sur Vercel. L'integration continue est en place.
+7. Trancher les points **A TRANCHER** de
+   [donnees-personnelles.md](donnees-personnelles.md), publier le texte, et
+   ecrire la tache qui applique les durees retenues.
 8. Eprouver une restauration de sauvegarde, chronometre en main.
 
 ---

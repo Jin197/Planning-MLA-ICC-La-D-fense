@@ -1,7 +1,9 @@
 ﻿import "server-only";
-import { cookies } from "next/headers";
-import { createServerClient, type CookieOptions } from "@supabase/ssr";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  obtenirClient,
+  type SupabaseConnexion,
+} from "./client";
 import {
   ConstraintError,
   PRIMARY_KEYS,
@@ -28,14 +30,8 @@ import {
  *    promet donc pas l'atomicite sur ce chemin : le code metier critique
  *    appelle `rpc`.
  *
- * Deux modes d'acces :
- *
- *  - `requete` construit le client a partir des cookies de la requete. La
- *    session de l'utilisateur part avec chaque appel, `auth.uid()` est
- *    renseigne, et les politiques RLS s'appliquent. C'est le mode normal.
- *  - `service` utilise la cle secrete et **contourne RLS**. Reserve aux
- *    taches hors requete, ou il n'y a aucun utilisateur : le worker
- *    d'emails. Jamais sur un chemin accessible depuis le navigateur.
+ * Les deux modes d'acces et la fabrique des clients sont dans `client.ts`,
+ * partages avec le stockage des visuels.
  *
  * Le client est construit au moment du `read` ou du `transaction`, pas a la
  * creation de l'adaptateur : c'est ce qui permet a `getDataAdapter()` de
@@ -212,75 +208,23 @@ class SupabaseTx implements Tx {
   }
 }
 
-export type SupabaseAccessMode = "requete" | "service";
-
-export interface SupabaseAdapterOptions {
-  url: string;
-  /** Cle publishable, utilisee avec la session de l'utilisateur. */
-  publishableKey: string;
-  /** Cle secrete. Requise par le mode `service`, jamais exposee autrement. */
-  secretKey?: string | undefined;
-  mode: SupabaseAccessMode;
-}
-
-/**
- * Client lie aux cookies de la requete : la session de l'utilisateur voyage
- * avec chaque appel, et c'est elle qui renseigne `auth.uid()` en base.
- */
-async function clientDeRequete(
-  options: SupabaseAdapterOptions,
-): Promise<SupabaseClient> {
-  const store = await cookies();
-  return createServerClient(options.url, options.publishableKey, {
-    cookies: {
-      getAll: () => store.getAll(),
-      setAll: (aPoser) => {
-        try {
-          for (const { name, value, options: opts } of aPoser) {
-            store.set(name, value, opts as CookieOptions);
-          }
-        } catch {
-          // Rendu d'un composant serveur : les cookies sont en lecture
-          // seule. Le rafraichissement aura lieu a la prochaine action.
-        }
-      },
-    },
-  });
-}
-
-function clientDeService(options: SupabaseAdapterOptions): SupabaseClient {
-  if (!options.secretKey) {
-    throw new Error(
-      "Le mode service requiert SUPABASE_SECRET_KEY. Cette cle contourne RLS : elle ne doit jamais etre exposee au navigateur.",
-    );
-  }
-  return createClient(options.url, options.secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
-
 export function createSupabaseAdapter(
-  options: SupabaseAdapterOptions,
+  connexion: SupabaseConnexion,
 ): DataAdapter {
-  const obtenirClient = async (): Promise<SupabaseClient> =>
-    options.mode === "service"
-      ? clientDeService(options)
-      : clientDeRequete(options);
-
   return {
     kind: "supabase",
     async read<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
-      return fn(new SupabaseTx(await obtenirClient()));
+      return fn(new SupabaseTx(await obtenirClient(connexion)));
     },
     async transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
       // Voir la note d'en-tete : l'atomicite reelle passe par `rpc`.
-      return fn(new SupabaseTx(await obtenirClient()));
+      return fn(new SupabaseTx(await obtenirClient(connexion)));
     },
     async rpc<N extends RpcName>(
       name: N,
       args: RpcMap[N]["args"],
     ): Promise<RpcMap[N]["result"]> {
-      const client = await obtenirClient();
+      const client = await obtenirClient(connexion);
       const { data, error } = await client.rpc(
         name,
         rowToDb(args as Record<string, unknown>),

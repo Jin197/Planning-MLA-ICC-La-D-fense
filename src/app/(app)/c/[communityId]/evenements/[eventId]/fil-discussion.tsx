@@ -9,7 +9,7 @@ import {
   actionModerer,
   actionModifierMessage,
 } from "./actions";
-import { ETAT_INITIAL } from "@/lib/form";
+import { ETAT_INITIAL, type FormState } from "@/lib/form";
 import type { ThreadPage } from "@/server/services/messages";
 import { Avatar, Alerte, Badge, Textarea } from "@/components/ui/primitives";
 import { Button, SubmitButton } from "@/components/ui/button";
@@ -34,13 +34,19 @@ function EditionMessage({
   corps: string;
 }) {
   const [ouvert, setOuvert] = useState(false);
-  const [etat, action] = useActionState(actionModifierMessage, ETAT_INITIAL);
 
   // Un enregistrement reussi referme le formulaire : le message modifie
-  // s'affiche alors a sa place.
-  useEffect(() => {
-    if (etat.status === "succes") setOuvert(false);
-  }, [etat.status]);
+  // s'affiche alors a sa place. La fermeture appartient au deroulement de
+  // l'action, pas a un effet qui observerait son resultat apres coup --
+  // lequel provoquait un rendu en cascade.
+  const [etat, action] = useActionState(
+    async (precedent: FormState, data: FormData): Promise<FormState> => {
+      const resultat = await actionModifierMessage(precedent, data);
+      if (resultat.status === "succes") setOuvert(false);
+      return resultat;
+    },
+    ETAT_INITIAL,
+  );
 
   if (!ouvert) {
     return (

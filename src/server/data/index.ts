@@ -2,6 +2,7 @@ import "server-only";
 import type { DataAdapter } from "./port";
 import { demoAdapter } from "./demo/adapter";
 import { createSupabaseAdapter } from "./supabase/adapter";
+import { connexionDepuisEnvironnement } from "./supabase/client";
 
 /**
  * Selection de l'adaptateur. Les donnees fictives et les comptes reels ne se
@@ -28,20 +29,9 @@ export interface AdapterOptions {
 
 export function getDataAdapter(options: AdapterOptions = {}): DataAdapter {
   if (configuredAdapterKind() === "demo") return demoAdapter;
-
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) {
-    throw new Error(
-      "DIAPASON_DATA_ADAPTER=supabase requiert NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.",
-    );
-  }
-  return createSupabaseAdapter({
-    url,
-    publishableKey: key,
-    secretKey: process.env.SUPABASE_SECRET_KEY,
-    mode: options.service ? "service" : "requete",
-  });
+  return createSupabaseAdapter(
+    connexionDepuisEnvironnement(options.service ? "service" : "requete"),
+  );
 }
 
 export type { DataAdapter, Tx } from "./port";

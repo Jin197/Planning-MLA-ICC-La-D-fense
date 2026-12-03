@@ -1,0 +1,82 @@
+name: Verification
+
+# Les 353 tests ne servaient a rien s'ils ne tournaient que sur un poste.
+# Ici, aucune fusion ne passe sans eux.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: verification-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Les tests tournent sur l'adaptateur de demonstration : aucune base reelle,
+  # aucune donnee personnelle, aucun email. Un secret oublie ne peut donc pas
+  # faire partir un envoi depuis l'integration continue.
+  DIAPASON_DATA_ADAPTER: demo
+  DIAPASON_SESSION_SECRET: integration-continue-secret-non-sensible
+  DIAPASON_EMAIL_PROVIDER: none
+
+jobs:
+  types-et-tests:
+    name: Types, tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dependances
+        run: npm ci
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Tests unitaires et d'integration
+        run: npm run test
+
+      - name: Build de production
+        run: npm run build
+
+  navigateur:
+    name: Parcours au navigateur
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Installer les dependances
+        run: npm ci
+
+      # En local les tests utilisent Microsoft Edge deja installe, parce que
+      # le CDN Playwright n'est pas joignable depuis ce poste. Ici il l'est :
+      # on prend le Chromium embarque, qui est la reference.
+      - name: Installer Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Parcours
+        run: npm run test:e2e
+        env:
+          DIAPASON_E2E_CHANNEL: ""
+
+      # Sans cela, un echec en integration continue n'est qu'une ligne rouge :
+      # la trace et les captures disent ce qui s'est reellement passe.
+      - name: Conserver les traces en cas d'echec
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: traces-playwright
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

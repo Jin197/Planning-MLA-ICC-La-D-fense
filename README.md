@@ -76,9 +76,10 @@ Pour une visite guidee complete, suivez
 | `npm run build` | Build de production |
 | `npm start` | Sert le build |
 | `npm run typecheck` | TypeScript strict, sans emission |
+| `npm run lint` | ESLint, configuration a plat |
 | `npm test` | Tests de domaine et d'integration (Vitest) |
 | `npm run test:e2e` | Parcours au navigateur (Playwright) |
-| `npm run verify` | `typecheck` puis `test` |
+| `npm run verify` | `typecheck`, `lint` puis `test` |
 | `npm run seed` | Installe les donnees fictives |
 | `npm run reset:demo` | Vide la demonstration |
 | `npm run outbox` | Traite la file d'emails et imprime un rapport honnete |
@@ -87,10 +88,13 @@ Pour une visite guidee complete, suivez
 ### Etat de la verification
 
 ```
-npm run verify     195 tests, 10 fichiers         ✓
-npm run build      compile et type-check          ✓
-npm run test:e2e   46 parcours, 2 profils         ✓
+npm run verify     288 tests, 16 fichiers         OK
+npm run build      compile et type-check          OK
+npm run test:e2e   72 parcours, 2 profils         OK
 ```
+
+Ces trois commandes tournent aussi en integration continue, sur chaque
+poussee et chaque demande de fusion : `.github/workflows/verify.yml`.
 
 Les parcours au navigateur utilisent **Microsoft Edge deja installe**
 (`channel: "msedge"`), car le CDN de Playwright est inaccessible depuis ce
@@ -119,6 +123,7 @@ fonctionne en mode demonstration.
 | `SUPABASE_SECRET_KEY` | — | Cle **secrete**, strictement cote serveur |
 | `DIAPASON_EMAIL_PROVIDER` | `none` | `none` ou `resend` |
 | `RESEND_API_KEY`, `DIAPASON_EMAIL_FROM` | — | Requis si `resend` |
+| `CRON_SECRET` | — | Protege `/api/cron/outbox`. **Sans lui la route refuse de travailler** |
 
 Deux variables servent aux tests et ne doivent jamais etre positionnees
 ailleurs : `DIAPASON_DEMO_FILE` (chemin de l'instantane) et
@@ -141,15 +146,18 @@ Supprimez cette ligne si votre reseau atteint npmjs.org directement.
 ## Passer sur Supabase
 
 > **Non verifie.** Les migrations et l'adaptateur sont ecrits mais n'ont
-> jamais ete executes : aucun projet Supabase n'etait disponible. Traitez cette
-> section comme une procedure a eprouver, pas comme un chemin valide.
+> jamais ete executes : aucun projet Supabase n'etait disponible. Traitez
+> cette section comme un resume ; la procedure complete, avec les
+> verifications a faire a chaque etape, est dans
+> [docs/mise-en-production.md](docs/mise-en-production.md).
 
-1. Creer un projet Supabase.
+1. Creer un projet Supabase, **en Europe**.
 2. Appliquer les migrations, dans l'ordre :
-   - `supabase/migrations/0001_schema.sql` — tables, contraintes, index
-   - `supabase/migrations/0002_rls.sql` — RLS et privileges
-   - `supabase/migrations/0003_operations.sql` — operations atomiques,
-     declencheurs de creation de profil et de suivi de la confirmation
+   - `0001_schema.sql` — tables, contraintes, index
+   - `0002_rls.sql` — RLS et privileges
+   - `0003_operations.sql` — operations atomiques, declencheurs de creation
+     de profil et de suivi de la confirmation
+   - `0004_storage.sql` — bucket prive des visuels et ses politiques
 3. Dans **Authentication > URL Configuration**, renseigner l'URL du site et
    ajouter `<site>/verification-email` et `<site>/reinitialiser` aux
    **Redirect URLs**. Sans cela les liens recus par email ne reviennent nulle
@@ -158,10 +166,15 @@ Supprimez cette ligne si votre reseau atteint npmjs.org directement.
    confirme avant la premiere connexion.
 5. Renseigner les variables Supabase, `DIAPASON_SITE_URL`, puis passer
    `DIAPASON_DATA_ADAPTER=supabase`.
-6. Creer un bucket **prive** pour les moodboards.
-7. Verifier d'abord avec deux comptes de test : l'inscription doit creer la
-   ligne `profiles` toute seule (c'est le declencheur), et un membre ne doit
+6. Verifier avec **deux** comptes de test : l'inscription doit creer la ligne
+   `profiles` toute seule (c'est le declencheur), et un membre ne doit
    pouvoir ni lire un motif qui n'est pas le sien, ni ecrire une affectation.
+
+`DIAPASON_DATA_ADAPTER` commande **trois** selections a la fois : les
+donnees, l'authentification et le stockage des visuels. C'est deliberé et
+verrouille par des tests — une session signee localement ne doit jamais
+ouvrir une base reelle, et une ligne `event_assets` en base ne doit jamais
+pointer vers un fichier reste sur un disque local.
 
 Les donnees fictives et les comptes reels ne se melangent jamais : un seul
 adaptateur est actif par deploiement.
@@ -207,14 +220,16 @@ Aucune declaration de disponibilite de production n'est faite ici.
 
 ## Deploiement
 
-Non effectue. Procedure prevue :
+**Non effectue.** La procedure complete, pas a pas, est dans
+[docs/mise-en-production.md](docs/mise-en-production.md) : creation du projet
+Supabase, migrations, authentification, Vercel, le test a deux comptes qui
+verifie vraiment le cloisonnement, les emails, et l'information des
+personnes.
 
-1. `npm run verify` puis `npm run build`.
-2. Positionner `DIAPASON_SESSION_SECRET` et les variables Supabase.
-3. Deployer sur un hebergeur compatible Next.js 16.
-4. Programmer `processOutbox()`.
-5. Verifier les parcours membre et admin sur l'environnement cible avant
-   d'ouvrir l'acces.
+Le code necessaire est en place : `vercel.json` declare la tache planifiee,
+`.github/workflows/` porte l'integration continue et un second declencheur
+du worker d'emails. Ce qui manque n'est plus du code, ce sont des comptes et
+des cles.
 
 Aucune publication publique, aucune migration sur une base de production et
 aucun envoi d'email reel n'a ete realise.
@@ -260,6 +275,9 @@ scripts/                graines, worker, analyse de classeur
 | [docs/permissions.md](docs/permissions.md) | Matrice des droits, motifs prives, RLS |
 | [docs/design-system.md](docs/design-system.md) | Jetons, contrastes, accessibilite |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | Avancement par lot et couverture des criteres |
+| [docs/mise-en-production.md](docs/mise-en-production.md) | **La procedure de deploiement, pas a pas**, de rien a une application en ligne |
+| [docs/donnees-personnelles.md](docs/donnees-personnelles.md) | Inventaire reel des donnees conservees, decisions a trancher, brouillon a publier |
+| [docs/planification-outbox.md](docs/planification-outbox.md) | Comment les emails partent vraiment, et les limites du plan Hobby |
 | [docs/audit-pre-deploiement.md](docs/audit-pre-deploiement.md) | **Ce qui bloque un deploiement reel**, et dans quel ordre le lever |
 
 ---
@@ -280,17 +298,22 @@ scripts/                graines, worker, analyse de classeur
   admin a un compte verifie.
 - Les moodboards se televersent dans l'application, mais ils **ne sont pas
   extraits automatiquement du classeur** : les images y sont signalees, leur
-  association a une date reste a confirmer a la main. Le stockage utilise le
-  disque local (`.data/assets/`) ; le bucket Supabase Storage n'est pas branche.
+  association a une date reste a confirmer a la main.
 - Aucun **audit d'accessibilite outille** n'a ete execute (outillage
   inaccessible depuis ce poste). Contrastes calcules a la main, clavier teste
   au navigateur.
 - Aucune **mesure de performance** n'est annoncee : le jeu de donnees,
   l'appareil et les conditions de test n'ont pas ete definis.
 - Lot 4 (recurrence, suggestions, PWA) non commence.
-- **Aucune conformite legale n'est declaree.** Archivage, sauvegarde et
-  conservation des donnees personnelles doivent etre decides avec le
-  ministere.
+- Les **ecritures composees ne sont pas atomiques** sur Supabase : une
+  coupure au milieu d'une creation d'evenement laisse un evenement a moitie
+  forme. Cinq operations seulement sont reellement atomiques, celles qui
+  passent par les fonctions SQL. Non corrige volontairement : la reparation
+  est du SQL, et aucun SQL ne peut etre eprouve avant qu'une base existe.
+- **Aucune conformite legale n'est declaree.** L'inventaire des donnees et
+  les decisions a prendre sont rassembles dans
+  [docs/donnees-personnelles.md](docs/donnees-personnelles.md) ; les durees
+  de conservation **ne sont appliquees par aucune tache automatique**.
 
 Le classeur source contient des donnees personnelles : il est exclu du
 versionnement par `.gitignore`.
