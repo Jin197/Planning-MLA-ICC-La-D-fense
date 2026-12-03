@@ -19,6 +19,7 @@
     "reset:demo": "node --conditions=react-server --import tsx scripts/reset-demo.ts",
     "outbox": "node --conditions=react-server --import tsx scripts/process-outbox.ts",
     "migrate": "node --import tsx scripts/migrate-supabase.ts",
+    "build:sql": "node --import tsx scripts/build-installation-sql.ts",
     "analyse:classeur": "node --conditions=react-server --import tsx scripts/analyse-workbook.ts",
     "verify": "npm run typecheck && npm run lint && npm run test"
   },

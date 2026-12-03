@@ -84,6 +84,7 @@ Pour une visite guidee complete, suivez
 | `npm run reset:demo` | Vide la demonstration |
 | `npm run outbox` | Traite la file d'emails et imprime un rapport honnete |
 | `npm run migrate` | Applique les migrations Supabase, verifie RLS. `-- --plan` n'ecrit rien |
+| `npm run build:sql` | Regenere `supabase/installation-complete.sql`, a coller dans le SQL Editor |
 | `npm run analyse:classeur` | Analyse un classeur et imprime un resume, sans rien ecrire |
 
 ### Etat de la verification
