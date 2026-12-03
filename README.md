@@ -251,6 +251,7 @@ scripts/                graines, worker, analyse de classeur
 | [docs/permissions.md](docs/permissions.md) | Matrice des droits, motifs prives, RLS |
 | [docs/design-system.md](docs/design-system.md) | Jetons, contrastes, accessibilite |
 | [docs/implementation-plan.md](docs/implementation-plan.md) | Avancement par lot et couverture des criteres |
+| [docs/audit-pre-deploiement.md](docs/audit-pre-deploiement.md) | **Ce qui bloque un deploiement reel**, et dans quel ordre le lever |
 
 ---
 
