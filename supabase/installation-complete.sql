@@ -1462,6 +1462,11 @@ begin
           ('Batterie', 1, false),
           ('Basse', 0, false),
           ('Guitare', 0, false)
+      -- `poste` ne nomme que les colonnes de cette sous-requete : dans le
+      -- corps de la boucle, seul `seed` existe. Ecrire `poste.label` plus bas
+      -- donne « missing FROM-clause entry for table poste », a l'execution
+      -- seulement. Constate le 3 decembre 2026 : aucune communaute ne
+      -- pouvait etre creee.
       ) as poste(label, min_required, allows_detail)
     loop
       position := position + 1;
@@ -1470,8 +1475,8 @@ begin
         min_required, multiple, allows_detail, required
       )
       values (
-        target_community, new_template, 'poste', poste.label, position, true,
-        poste.min_required, true, poste.allows_detail, false
+        target_community, new_template, 'poste', seed.label, position, true,
+        seed.min_required, true, seed.allows_detail, false
       );
     end loop;
 
@@ -1502,8 +1507,8 @@ begin
         min_required, multiple, allows_detail, required
       )
       values (
-        target_community, new_template, 'poste', poste.label, position, true,
-        0, true, poste.allows_detail, false
+        target_community, new_template, 'poste', seed.label, position, true,
+        0, true, seed.allows_detail, false
       );
     end loop;
   else
@@ -1522,8 +1527,8 @@ begin
         min_required, multiple, allows_detail, required
       )
       values (
-        target_community, new_template, 'poste', poste.label, position, true,
-        poste.min_required, true, false, false
+        target_community, new_template, 'poste', seed.label, position, true,
+        seed.min_required, true, false, false
       );
     end loop;
   end if;
@@ -1871,7 +1876,10 @@ begin
   with futures as (
     update assignments a
     set state = 'a_remplacer', updated_at = now()
-    where a.membership_id = membership_id
+    -- `cible.id` et non `membership_id` : `assignments` a elle aussi une
+    -- colonne `membership_id`, et PostgreSQL refuse alors de choisir entre
+    -- la colonne et le parametre (« column reference is ambiguous »).
+    where a.membership_id = cible.id
       and a.state <> 'retiree'
       and exists (
         select 1
@@ -2158,6 +2166,7 @@ begin
 end;
 $$;
 
+drop trigger if exists diapason_on_auth_user_created on auth.users;
 create trigger diapason_on_auth_user_created
   after insert on auth.users
   for each row execute function diapason_handle_new_user();
@@ -2182,6 +2191,7 @@ begin
 end;
 $$;
 
+drop trigger if exists diapason_on_auth_user_updated on auth.users;
 create trigger diapason_on_auth_user_updated
   after update on auth.users
   for each row execute function diapason_sync_email_confirmation();

@@ -33,3 +33,7 @@ next-env.d.ts
 # Classeurs sources : donnees personnelles, ne pas versionner
 *.xlsx
 !docs/samples/*.xlsx
+
+# Scripts de verification jetables, ecrits a la main pendant une mise au
+# point. Ils contiennent des adresses et des mots de passe de test.
+*.local.mjs

@@ -30,6 +30,7 @@ const SOURCES = [
 ] as const;
 
 export const CHEMIN_SORTIE = join("supabase", "installation-complete.sql");
+export const CHEMIN_CORRECTIF = join("supabase", "correctif.sql");
 
 const EN_TETE = `-- ===========================================================================
 -- Diapason - installation complete, en un seul passage
@@ -137,6 +138,72 @@ from storage.buckets
 where id = 'visuels';
 `;
 
+const EN_TETE_CORRECTIF = `-- ===========================================================================
+-- Diapason - correctif, pour une base DEJA installee
+--
+-- A coller dans Supabase > SQL Editor, puis Run.
+--
+-- Ce fichier ne touche AUCUNE donnee : il ne cree ni ne supprime aucune
+-- table, aucune ligne. Il remplace des fonctions et des privileges, et il
+-- peut etre relance autant de fois que voulu.
+--
+-- Il sert quand une fonction a ete corrigee apres l'installation. Relancer
+-- installation-complete.sql n'est pas une option : son garde-fou refuse de
+-- s'executer des que la base contient des donnees -- c'est tout son role.
+--
+-- FICHIER GENERE depuis supabase/migrations/ par scripts/build-installation-sql.ts.
+-- Ne pas modifier a la main : modifier les fichiers d'origine, puis
+-- \`npm run build:sql\`. Un test verifie que les deux restent synchrones.
+-- ===========================================================================
+
+-- ---------------------------------------------------------------------------
+-- Privileges du role de service
+--
+-- \`drop schema public cascade\` efface les \`default privileges\` du projet.
+-- Une base installee avant le 3 decembre 2026 laisse donc le worker d'emails
+-- sur un 42501 a chaque lecture, sans aucune autre trace.
+-- ---------------------------------------------------------------------------
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant all on all routines in schema public to service_role;
+
+alter default privileges in schema public
+  grant all on tables to postgres, anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on sequences to postgres, anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on routines to postgres, anon, authenticated, service_role;
+
+`;
+
+const PIED_CORRECTIF = `
+-- ===========================================================================
+-- Verification. Lisez le resultat avant de considerer que c'est fait.
+--   tables_lisibles  doit valoir 34
+--   fonctions        doit valoir 11
+--   declencheurs     doit valoir 2
+-- ===========================================================================
+select
+  (select count(*) from information_schema.role_table_grants
+     where grantee = 'service_role'
+       and table_schema = 'public'
+       and privilege_type = 'SELECT')               as tables_lisibles,
+  (select count(*) from pg_proc p
+     join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname in (
+        'diapason_seed_template', 'create_community_with_admin',
+        'accept_join_request', 'change_membership_role', 'revoke_membership',
+        'publish_event', 'unaccent_safe', 'diapason_handle_new_user',
+        'diapason_sync_email_confirmation', 'diapason_is_active_member',
+        'diapason_is_active_admin'
+      ))                                            as fonctions,
+  (select count(*) from pg_trigger
+    where tgname like 'diapason_on_auth_user%')     as declencheurs,
+  (select count(*) from profiles)                   as profils,
+  (select count(*) from communities)                as communautes;
+`;
+
 /** Assemble le contenu attendu. Pure : les tests l'appellent directement. */
 export function construireSql(racine = process.cwd()): string {
   const morceaux: string[] = [EN_TETE];
@@ -157,30 +224,60 @@ export function construireSql(racine = process.cwd()): string {
   return morceaux.join("");
 }
 
+/**
+ * Le correctif ne reprend que ce qui peut etre rejoue sans toucher aux
+ * donnees : les privileges, et les fonctions et declencheurs de
+ * 0003_operations.sql, qui sont tous en `create or replace` / `drop ... if
+ * exists`. Ni le schema, ni les politiques, ni le bucket n'y figurent : les
+ * rejouer demanderait de defaire ce qui existe.
+ */
+export function construireCorrectif(racine = process.cwd()): string {
+  const sql = readFileSync(
+    join(racine, "supabase", "migrations", "0003_operations.sql"),
+    "utf8",
+  );
+  return (
+    EN_TETE_CORRECTIF +
+    "\n-- ###########################################################################\n" +
+    "-- Fonctions, declencheurs et droits d'execution\n" +
+    "-- source : supabase/migrations/0003_operations.sql\n" +
+    "-- ###########################################################################\n\n" +
+    `${sql.replace(/\s+$/, "")}\n` +
+    PIED_CORRECTIF
+  );
+}
+
 function main(): void {
-  const attendu = construireSql();
-  const chemin = join(process.cwd(), CHEMIN_SORTIE);
+  const sorties = [
+    { chemin: CHEMIN_SORTIE, contenu: construireSql() },
+    { chemin: CHEMIN_CORRECTIF, contenu: construireCorrectif() },
+  ];
 
   if (process.argv.includes("--check")) {
-    const actuel = existsSync(chemin) ? readFileSync(chemin, "utf8") : null;
-    if (actuel === attendu) {
-      console.log(`${CHEMIN_SORTIE} est a jour.`);
+    const perimes = sorties.filter(({ chemin, contenu }) => {
+      const absolu = join(process.cwd(), chemin);
+      return (existsSync(absolu) ? readFileSync(absolu, "utf8") : null) !== contenu;
+    });
+    if (perimes.length === 0) {
+      console.log(`${sorties.map((s) => s.chemin).join(", ")} : a jour.`);
       return;
     }
     console.error(
-      `${CHEMIN_SORTIE} n'est plus a jour avec supabase/migrations/.\n` +
-        "Lancez `npm run build:sql`.",
+      `${perimes.map((s) => s.chemin).join(", ")} n'est plus a jour avec ` +
+        "supabase/migrations/.\nLancez `npm run build:sql`.",
     );
     process.exit(1);
   }
 
-  // `\n` explicite : le fichier est colle dans un navigateur, les retours
-  // Windows y ajouteraient un caractere invisible par ligne.
-  writeFileSync(chemin, attendu, { encoding: "utf8" });
-  const lignes = attendu.split("\n").length;
-  console.log(
-    `${CHEMIN_SORTIE} : ${lignes} lignes, ${Buffer.byteLength(attendu)} octets.`,
-  );
+  for (const { chemin, contenu } of sorties) {
+    // `\n` explicite : le fichier est colle dans un navigateur, les retours
+    // Windows y ajouteraient un caractere invisible par ligne.
+    writeFileSync(join(process.cwd(), chemin), contenu, { encoding: "utf8" });
+    console.log(
+      `${chemin} : ${contenu.split("\n").length} lignes, ` +
+        `${Buffer.byteLength(contenu)} octets.`,
+    );
+  }
 }
 
 // Ne s'execute pas a l'import : les tests importent `construireSql`.
