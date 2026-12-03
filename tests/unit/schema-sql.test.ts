@@ -149,6 +149,33 @@ describe("ordre des contraintes dans le schema", () => {
    * disparaissaient, rien ne planterait -- on pourrait simplement creer deux
    * fois la meme chose.
    */
+  /*
+   * `service_role` contourne RLS par conception : c'est le role du worker
+   * d'emails. Un projet Supabase neuf lui donne ces droits par ses `default
+   * privileges` -- mais `drop schema public cascade` les efface, et les
+   * tables creees ensuite n'en heritent plus.
+   *
+   * Constate pour de vrai le 3 decembre 2026 : apres installation, toute
+   * lecture avec la cle secrete repondait 42501. Rien ne l'aurait signale
+   * avant le premier email qui ne part pas.
+   */
+  it("rend ses privileges au role de service", () => {
+    const rls = readFileSync(
+      join("supabase", "migrations", "0002_rls.sql"),
+      "utf8",
+    );
+    expect(rls).toContain("grant all on all tables in schema public to service_role");
+    expect(rls).toContain("grant all on all routines in schema public to service_role");
+
+    // Et apres les `revoke`, sinon ils l'annuleraient.
+    const dernierRevoke = rls.lastIndexOf("revoke ");
+    const grantService = rls.indexOf("to service_role");
+    expect(
+      grantService,
+      "les privileges du role de service doivent etre donnes apres les revoke",
+    ).toBeGreaterThan(dernierRevoke);
+  });
+
   it("conserve les index partiels qui portent les regles sur null", () => {
     for (const index of [
       "event_plans_one_per_team_event",

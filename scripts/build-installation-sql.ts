@@ -85,8 +85,23 @@ $garde$;
 -- ---------------------------------------------------------------------------
 drop schema public cascade;
 create schema public;
-grant usage on schema public to anon, authenticated, service_role;
+
+-- Privileges d'un projet Supabase neuf, remis tels quels. Le \`drop\` ci-dessus
+-- a efface les \`default privileges\` du projet : sans cette restauration, les
+-- tables creees plus bas n'appartiennent a personne d'autre que postgres, et
+-- le worker d'emails se heurte a un 42501 sur chaque lecture.
+grant usage on schema public to postgres, anon, authenticated, service_role;
 grant all on schema public to postgres;
+
+alter default privileges in schema public
+  grant all on tables to postgres, anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on sequences to postgres, anon, authenticated, service_role;
+alter default privileges in schema public
+  grant all on routines to postgres, anon, authenticated, service_role;
+
+-- Ce que \`anon\` et \`authenticated\` recoivent ici leur sera retire par
+-- 0002_rls.sql, qui ne leur rend que le strict necessaire.
 
 `;
 

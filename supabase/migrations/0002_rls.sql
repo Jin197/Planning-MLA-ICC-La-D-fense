@@ -528,3 +528,21 @@ revoke insert, update, delete on community_memberships from anon, authenticated;
 revoke insert, update, delete on communities from anon, authenticated;
 grant update (name, description, displayed_leader_name, other_label, timezone)
   on communities to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Le role de service
+--
+-- `service_role` contourne RLS par conception : c'est le role du worker
+-- d'emails, qui tourne hors requete et n'a aucune session dont se reclamer.
+-- Un projet Supabase neuf lui donne ces privileges par ses `default
+-- privileges`. Mais `drop schema public cascade` les efface, et les tables
+-- creees ensuite n'en heritent plus : le worker se heurte alors a un 42501
+-- sur chaque lecture, sans que rien d'autre ne le signale.
+--
+-- On les redonne donc explicitement, ici et non dans le script de remise a
+-- zero, pour que l'installation soit complete quelle que soit la facon dont
+-- elle a commence.
+-- ---------------------------------------------------------------------------
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+grant all on all routines in schema public to service_role;
