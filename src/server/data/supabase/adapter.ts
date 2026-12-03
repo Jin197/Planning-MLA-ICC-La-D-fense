@@ -5,9 +5,7 @@ import {
   type SupabaseConnexion,
 } from "./client";
 import {
-  ConstraintError,
   PRIMARY_KEYS,
-  VersionConflictError,
   type DataAdapter,
   type Equality,
   type QueryOptions,
@@ -17,6 +15,7 @@ import {
   type Tables,
   type Tx,
 } from "../port";
+import { mapError } from "./erreurs";
 
 /**
  * Adaptateur Supabase. Il expose exactement le meme contrat que
@@ -56,18 +55,8 @@ function rowFromDb(row: Record<string, unknown>): Record<string, unknown> {
   return out;
 }
 
-function mapError(error: { code?: string; message: string }): never {
-  if (error.code === "23505" || error.code === "23514") {
-    throw new ConstraintError(error.code, error.message);
-  }
-  if (error.code === "23505") {
-    throw new ConstraintError("unique_violation", error.message);
-  }
-  if (error.code === "40001" || error.message.includes("version")) {
-    throw new VersionConflictError(error.message);
-  }
-  throw new ConstraintError(error.code ?? "db_error", error.message);
-}
+// La mise en forme des erreurs de PostgreSQL est dans `erreurs.ts`, avec la
+// table qui fait se rejoindre les noms de contraintes des deux adaptateurs.
 
 class SupabaseTx implements Tx {
   constructor(private readonly client: SupabaseClient) {}
