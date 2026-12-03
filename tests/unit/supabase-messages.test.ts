@@ -7,7 +7,7 @@ const DEFAUT = "Le compte n'a pas pu etre cree.";
 
 describe("traduction des erreurs de Supabase Auth", () => {
   /*
-   * Messages releves tels quels sur le projet hksrxjtxxawfdxfrhbsc le
+   * Messages releves tels quels sur le projet Supabase le
    * 3 decembre 2026. Ce sont ceux qui s'affichaient en anglais.
    */
   it("traduit les erreurs constatees en vrai", () => {
