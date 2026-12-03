@@ -132,9 +132,15 @@ begin
       community_id, template_id, kind, label, "order", assignable,
       min_required, multiple, allows_detail, required
     )
+    -- Dix colonnes, donc dix valeurs : `required` manquait, et PostgreSQL
+    -- repondait « INSERT has more target columns than expressions ». Comme
+    -- les autres fautes de ce fichier, a l'execution seulement -- et celle-ci
+    -- se cachait derriere la precedente, puisque plpgsql s'arrete a la
+    -- premiere instruction fautive. Constate le 3 decembre 2026, apres
+    -- correction de la boucle des postes.
     values (
       target_community, new_template, 'dress_code', 'Dress-code', position,
-      false, 0, false, false
+      false, 0, false, false, false
     );
 
     for seed in
