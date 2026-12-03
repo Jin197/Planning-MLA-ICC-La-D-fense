@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { err, ok, type Result } from "@/lib/result";
 import type { Id } from "@/domain/types";
 import { passwordIssues } from "./password";
+import { messageFrancais } from "./supabase-messages";
 import type {
   AuthIdentity,
   AuthProvider,
@@ -108,9 +109,13 @@ export function createSupabaseAuthProvider(
       });
 
       if (error) {
-        // Supabase ne distingue pas toujours un email deja pris, pour ne pas
-        // reveler l'existence du compte. On garde son message.
-        return err("inscription_refusee", error.message);
+        // Supabase repond en anglais. Traduit ici : sans cela l'interface
+        // affichait « Email address "..." is invalid » ou « email rate limit
+        // exceeded » a une responsable de ministere.
+        return err(
+          "inscription_refusee",
+          messageFrancais(error, "Le compte n'a pas pu etre cree."),
+        );
       }
       if (!data.user) {
         return err("inscription_refusee", "Le compte n'a pas pu etre cree.");
@@ -187,7 +192,7 @@ export function createSupabaseAuthProvider(
       if (error || !data.user) {
         return err(
           "reinitialisation_refusee",
-          error?.message ?? "Le mot de passe n'a pas pu etre change.",
+          messageFrancais(error, "Le mot de passe n'a pas pu etre change."),
         );
       }
       return ok({ userId: data.user.id });

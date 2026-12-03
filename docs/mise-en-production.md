@@ -106,9 +106,35 @@ moment ou quelqu'un clique.
 Dans *Authentication > Providers > Email* : laisser **Confirm email** actif.
 L'application suppose que l'email est confirme avant la premiere connexion.
 
-> Les emails envoyes par Supabase sont limites a quelques envois par heure et
-> ne conviennent pas a un usage reel. Branchez un SMTP a l'etape 6 avant
-> d'inscrire la premiere equipe.
+### Le SMTP n'est pas optionnel : sans lui, personne ne peut s'inscrire
+
+Constate sur le projet le 3 decembre 2026, et c'est le seul point qui
+empeche encore d'ouvrir l'application a de vraies personnes.
+
+Le service d'email **inclus** de Supabase n'envoie que **deux ou trois
+messages par heure**, pour tout le projet. Ce n'est pas une gene, c'est un
+arret :
+
+- Une fois la limite atteinte, **toute** inscription echoue, et pour
+  **toutes** les adresses, pas seulement pour celle qui a declenche la
+  limite. Supabase repond `over_email_send_rate_limit` /
+  `email rate limit exceeded`, avec un statut 429.
+- Il faut attendre une heure. Trois responsables qui s'inscrivent a la suite
+  pendant une reunion de preparation suffisent a bloquer la quatrieme.
+- Supabase refuse aussi certaines adresses d'emblee, avec
+  `email_address_invalid` / `Email address "..." is invalid` : des domaines
+  qu'il ne sait pas joindre, ou qu'il juge jetables. Un domaine d'eglise peu
+  connu peut en faire partie.
+
+L'application traduit ces deux erreurs en francais
+(`src/server/auth/supabase-messages.ts`), donc la personne lit une phrase
+comprehensible au lieu de l'anglais de Supabase -- mais elle reste bloquee.
+**Aucun code ne peut contourner cela** : c'est un reglage de projet.
+
+Faites donc l'**etape 6 avant d'inviter qui que ce soit**, et verifiez-la en
+inscrivant quatre comptes d'affilee. Si le quatrieme passe, le SMTP est bien
+branche. S'il echoue avec le message sur les emails, c'est que Supabase
+utilise encore son service inclus.
 
 ## Etape 4 - Deployer sur Vercel
 
@@ -181,8 +207,16 @@ Puis rejouer les parcours de
 | `RESEND_API_KEY` | La cle Resend |
 | `DIAPASON_EMAIL_FROM` | `Diapason <planning@votre-domaine.fr>` |
 
-3. Dans Supabase, *Authentication > SMTP Settings* : brancher le meme
-   fournisseur, sinon les emails de confirmation restent limites.
+3. Dans Supabase, *Authentication > SMTP Settings*, brancher le meme
+   fournisseur. **C'est le reglage qui debloque les inscriptions**, pour la
+   raison detaillee a l'etape 3 ; Resend cote Vercel ne sert qu'aux emails
+   que Diapason envoie lui-meme (convocations, rappels), pas a ceux de la
+   confirmation de compte. Les deux sont a faire.
+
+   Pour Resend : hote `smtp.resend.com`, port `465`, utilisateur `resend`,
+   mot de passe la cle API, et une adresse d'expedition du domaine verifie.
+   Puis inscrivez quatre comptes d'affilee : si le quatrieme passe, c'est
+   fait.
 4. Declencher le worker a la main et lire son rapport :
 
 ```bash
