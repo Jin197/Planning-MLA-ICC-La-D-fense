@@ -36,8 +36,12 @@ function chargerEnvLocal(): void {
     const egal = nette.indexOf("=");
     if (egal === -1) continue;
     const cle = nette.slice(0, egal).trim();
-    const valeur = nette.slice(egal + 1).trim();
-    if (!(cle in process.env)) process.env[cle] = valeur;
+    // Les guillemets sont tolerés : un copier-coller en ramene souvent.
+    const valeur = nette.slice(egal + 1).trim().replace(/^(['"])(.*)\1$/, "$2");
+    // Une valeur vide ne doit pas bloquer une valeur reelle declaree plus
+    // loin : sinon une ligne ajoutee en fin de fichier serait ignoree sans
+    // que rien ne le dise.
+    if (valeur !== "" || !process.env[cle]) process.env[cle] = valeur;
   }
 }
 
