@@ -4,8 +4,11 @@ import { cookies } from "next/headers";
 
 /**
  * Session de l'adaptateur de demonstration : un cookie signe HttpOnly.
- * Le chemin Supabase utilise Auth et `@supabase/ssr` ; aucune des deux voies
- * ne lit un role envoye par le navigateur.
+ *
+ * Le chemin Supabase ne passe pas par ici : sa session est tenue par
+ * Supabase Auth, via les cookies poses par `@supabase/ssr`. Voir
+ * `src/server/auth/supabase-provider.ts`. Aucune des deux voies ne lit un
+ * role envoye par le navigateur.
  */
 const COOKIE_NAME = "diapason_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 14;

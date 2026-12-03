@@ -17,7 +17,16 @@ export function isDemoMode(): boolean {
   return configuredAdapterKind() === "demo";
 }
 
-export function getDataAdapter(accessToken?: string | null): DataAdapter {
+export interface AdapterOptions {
+  /**
+   * Contourne RLS avec la cle secrete. Reserve aux taches hors requete, ou
+   * il n'y a aucun utilisateur dont la session pourrait parler : le worker
+   * d'emails. Jamais sur un chemin atteignable depuis le navigateur.
+   */
+  service?: boolean;
+}
+
+export function getDataAdapter(options: AdapterOptions = {}): DataAdapter {
   if (configuredAdapterKind() === "demo") return demoAdapter;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -30,7 +39,8 @@ export function getDataAdapter(accessToken?: string | null): DataAdapter {
   return createSupabaseAdapter({
     url,
     publishableKey: key,
-    accessToken: accessToken ?? null,
+    secretKey: process.env.SUPABASE_SECRET_KEY,
+    mode: options.service ? "service" : "requete",
   });
 }
 

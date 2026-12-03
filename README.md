@@ -111,7 +111,8 @@ fonctionne en mode demonstration.
 | Variable | Defaut | Role |
 | --- | --- | --- |
 | `DIAPASON_DATA_ADAPTER` | `demo` | `demo` ou `supabase` |
-| `DIAPASON_SESSION_SECRET` | — | Signature du cookie de session. **Requis en production** |
+| `DIAPASON_SESSION_SECRET` | — | Signature du cookie de session de la demonstration. **Requis en production** |
+| `DIAPASON_SITE_URL` | — | Origine publique. **Requise avec Supabase Auth** : construit les liens de confirmation et de reinitialisation |
 | `DIAPASON_DEFAULT_TIMEZONE` | `Europe/Paris` | Fuseau des communautes creees |
 | `NEXT_PUBLIC_SUPABASE_URL` | — | Requis si `supabase` |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | — | Cle **publishable**, cote navigateur |
@@ -147,12 +148,20 @@ Supprimez cette ligne si votre reseau atteint npmjs.org directement.
 2. Appliquer les migrations, dans l'ordre :
    - `supabase/migrations/0001_schema.sql` — tables, contraintes, index
    - `supabase/migrations/0002_rls.sql` — RLS et privileges
-   - `supabase/migrations/0003_operations.sql` — operations atomiques
-3. Renseigner les variables Supabase et passer
+   - `supabase/migrations/0003_operations.sql` — operations atomiques,
+     declencheurs de creation de profil et de suivi de la confirmation
+3. Dans **Authentication > URL Configuration**, renseigner l'URL du site et
+   ajouter `<site>/verification-email` et `<site>/reinitialiser` aux
+   **Redirect URLs**. Sans cela les liens recus par email ne reviennent nulle
+   part.
+4. Laisser **Confirm email** actif : l'application suppose que l'email est
+   confirme avant la premiere connexion.
+5. Renseigner les variables Supabase, `DIAPASON_SITE_URL`, puis passer
    `DIAPASON_DATA_ADAPTER=supabase`.
-4. Creer un bucket **prive** pour les moodboards.
-5. Verifier d'abord avec deux comptes de test : un membre ne doit pouvoir ni
-   lire un motif qui n'est pas le sien, ni ecrire une affectation.
+6. Creer un bucket **prive** pour les moodboards.
+7. Verifier d'abord avec deux comptes de test : l'inscription doit creer la
+   ligne `profiles` toute seule (c'est le declencheur), et un membre ne doit
+   pouvoir ni lire un motif qui n'est pas le sien, ni ecrire une affectation.
 
 Les donnees fictives et les comptes reels ne se melangent jamais : un seul
 adaptateur est actif par deploiement.

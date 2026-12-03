@@ -9,7 +9,7 @@ import {
   resetPassword,
   verifyEmail,
 } from "@/server/services/accounts";
-import { isDemoMode } from "@/server/data";
+import { getAuthProvider } from "@/server/auth";
 import {
   echec,
   succes,
@@ -69,12 +69,17 @@ export async function actionInscription(
     return echec(result.message, { valeurs });
   }
 
-  // En demonstration, le lien de verification est affiche au lieu d'un email.
+  /*
+   * Le message depend de ce que le fournisseur sait faire, pas de son nom :
+   * s'il envoie lui-meme les emails, il n'y a aucun jeton a montrer, et en
+   * montrer un serait une fuite.
+   */
+  const jeton = result.value.verificationToken;
   return succes(
-    isDemoMode()
-      ? "Compte cree. Aucun fournisseur d'email n'est configure : utilisez le lien de verification ci-dessous."
-      : "Compte cree. Un email de verification a ete enregistre pour envoi.",
-    isDemoMode() ? { jeton: result.value.verificationToken } : undefined,
+    getAuthProvider().sendsAccountEmails
+      ? "Compte cree. Un email de confirmation vient de vous etre envoye : ouvrez le lien qu'il contient."
+      : "Compte cree. Aucun fournisseur d'email n'est configure : utilisez le lien de verification ci-dessous.",
+    jeton ? { jeton } : undefined,
   );
 }
 
@@ -112,6 +117,18 @@ export async function actionVerification(
   redirect("/accueil");
 }
 
+/** Ce que l'interface doit savoir du fournisseur, sans le nommer. */
+export async function traitsAuthentification(): Promise<{
+  envoieLesEmails: boolean;
+  reinitialisationParLien: boolean;
+}> {
+  const provider = getAuthProvider();
+  return {
+    envoieLesEmails: provider.sendsAccountEmails,
+    reinitialisationParLien: provider.resetStyle === "lien",
+  };
+}
+
 export async function actionDemandeReinitialisation(
   _etat: FormState,
   data: FormData,
@@ -121,10 +138,10 @@ export async function actionDemandeReinitialisation(
   const { token } = await requestPasswordReset(email);
   // Reponse identique que le compte existe ou non.
   return succes(
-    isDemoMode()
-      ? "Si un compte existe pour cet email, un jeton a ete genere. En demonstration, il est visible dans la boite de developpement."
-      : "Si un compte existe pour cet email, un message de reinitialisation a ete enregistre pour envoi.",
-    isDemoMode() && token ? { jeton: token } : undefined,
+    getAuthProvider().sendsAccountEmails
+      ? "Si un compte existe pour cet email, un lien de reinitialisation vient d'etre envoye."
+      : "Si un compte existe pour cet email, un jeton a ete genere. En demonstration, il est visible dans la boite de developpement.",
+    token ? { jeton: token } : undefined,
   );
 }
 
@@ -132,6 +149,9 @@ export async function actionReinitialisation(
   _etat: FormState,
   data: FormData,
 ): Promise<FormState> {
+  // Avec un fournisseur qui envoie un lien, c'est la session de
+  // recuperation ouverte par ce lien qui designe le compte : il n'y a pas
+  // de jeton a saisir.
   const jeton = texte(data, "jeton");
   const motDePasse = texte(data, "motDePasse");
   const confirmation = texte(data, "confirmation");

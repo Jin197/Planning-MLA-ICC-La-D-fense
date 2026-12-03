@@ -3,17 +3,30 @@
 Etabli le 3 decembre 2026, sur le commit `a802bf9`. Chaque constat est
 verifiable : le fichier et la ligne sont cites.
 
+> **Mis a jour le 3 decembre 2026.** Supabase Auth a depuis ete adopte. Les
+> deux manques les plus graves du point 1 — l'absence d'authentification et
+> l'absence de jeton — sont leves. Les constats correspondants sont
+> conserves, barres, pour garder la trace de ce qui a ete corrige. Ce qui
+> reste ouvert est signale **Toujours ouvert**.
+
 ---
 
 ## Verdict
 
-**L'application est complete et verifiee en mode demonstration. Elle n'est
-pas deployable en l'etat**, parce que le chemin vers une vraie base de
-donnees — Supabase — est ecrit mais inacheve : il manque l'authentification
-et la transmission du jeton utilisateur, sans quoi aucune donnee ne circule.
+**L'application est complete et verifiee en mode demonstration. Elle reste
+non deployable**, mais pour moins de raisons qu'au moment de l'audit
+initial.
 
-Ce n'est pas un detail de configuration. C'est le dernier tiers du travail
-technique, et il n'a jamais pu etre exerce faute de projet Supabase.
+Le chemin Supabase etait inacheve sur deux points structurels :
+l'authentification et la transmission du jeton utilisateur. **Les deux sont
+desormais ecrits** : Supabase Auth est adopte derriere un contrat a deux
+implementations, et le client de donnees est construit a partir des cookies
+de la requete, ce qui renseigne `auth.uid()` et fait appliquer RLS.
+
+Ce qui demeure n'est plus un trou d'architecture mais une liste
+d'operations : executer les migrations, eprouver le tout contre un vrai
+projet, brancher l'envoi d'emails, heberger, et encadrer les donnees
+personnelles.
 
 | | |
 | --- | --- |
@@ -24,6 +37,10 @@ technique, et il n'a jamais pu etre exerce faute de projet Supabase.
 | Deploiement effectue | **aucun** |
 | Migrations executees sur une base | **aucune** |
 | Email reel envoye | **aucun** |
+
+*Chiffres de l'audit initial. Apres l'adoption de Supabase Auth : 281 tests
+unitaires et d'integration, 72 tests de navigateur, build de production
+toujours au vert.*
 
 ---
 
@@ -56,9 +73,25 @@ rarement jusqu'au bout d'un projet :
 
 ## Ce qui bloque
 
-### 1. Le chemin Supabase n'est pas un chemin fonctionnel — *bloquant*
+### 1. Le chemin Supabase n'est pas un chemin fonctionnel — *partiellement leve*
 
-Quatre manques distincts, du plus grave au moins grave.
+Quatre manques distincts, du plus grave au moins grave. Les deux premiers
+sont corriges.
+
+**a. ~~Il n'y a pas d'authentification.~~ — corrige.**
+
+Supabase Auth est adopte. L'authentification passe par un contrat,
+`AuthProvider` (`src/server/auth/port.ts`), implemente deux fois : le
+magasin local pour la demonstration, Supabase Auth pour le reste. La
+selection suit celle de l'adaptateur de donnees, pour qu'une session signee
+localement ne puisse jamais ouvrir une base reelle.
+
+Le profil est cree en base par le declencheur
+`diapason_handle_new_user` a partir des metadonnees passees a l'inscription :
+au moment du `signUp` aucune session n'existe, et une ecriture depuis
+l'application serait refusee par RLS.
+
+*Constat initial, conserve :*
 
 **a. Il n'y a pas d'authentification.** La table `account_secrets`, qui
 porte les mots de passe en mode demonstration, n'existe pas dans le schema
@@ -73,7 +106,21 @@ en dependance, mais **jamais importe** nulle part dans `src/`. Le commentaire
 de `src/server/auth/session.ts:7` annonce un chemin qui n'existe pas. En
 l'etat, en mode Supabase, personne ne peut creer de compte ni se connecter.
 
-**b. Aucun jeton utilisateur n'atteint la base.** `getDataAdapter()` accepte
+**b. ~~Aucun jeton utilisateur n'atteint la base.~~ — corrige.**
+
+Le client Supabase est desormais construit au moment de l'appel, a partir
+des cookies de la requete (`src/server/data/supabase/adapter.ts`). La
+session voyage donc jusqu'a PostgREST, `auth.uid()` est renseigne, et les
+29 politiques RLS s'appliquent. Les ~83 appels de `getDataAdapter()` n'ont
+pas eu a changer : la fonction reste synchrone et sans argument.
+
+Un second mode, `service`, contourne RLS avec la cle secrete pour le worker
+d'emails, qui tourne hors requete. Un test de structure verifie qu'aucun
+autre fichier ne le demande.
+
+*Constat initial, conserve :*
+
+**b. Aucun jeton utilisateur n'atteint la base.** `getDataAdapter()` acceptait
 un `accessToken` (`src/server/data/index.ts:20`), mais les ~83 appels des
 services l'appellent **sans argument**. Le client Supabase tourne donc avec
 la cle publique anonyme, `auth.uid()` vaut `NULL` en base, et les
@@ -84,8 +131,8 @@ quelqu'un, voyant que rien ne s'affiche, « regle » le probleme en desactivant
 RLS — et expose alors toutes les donnees a la cle anonyme, qui est publique
 par construction.
 
-**c. Les ecritures ne sont pas atomiques.** `transaction()` est un
-passe-plat :
+**c. Les ecritures ne sont pas atomiques. — Toujours ouvert.**
+`transaction()` reste un passe-plat :
 
 ```ts
 async transaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
@@ -103,10 +150,11 @@ plans et leurs postes : une coupure au milieu laisse un evenement a moitie
 forme. Seules **5 operations** sont reellement atomiques, celles qui passent
 par les fonctions SQL de `0003_operations.sql`.
 
-**d. Les migrations n'ont jamais ete executees.** Le schema, les politiques
-et les fonctions sont ecrits et relus, mais aucune base ne les a jamais
+**d. Les migrations n'ont jamais ete executees. — Toujours ouvert.** Le
+schema, les politiques, les fonctions et desormais les deux declencheurs
+d'authentification sont ecrits et relus, mais aucune base ne les a jamais
 acceptes. Une erreur de syntaxe ou une dependance d'ordre ne se verra qu'au
-premier `psql`.
+premier `psql`. C'est maintenant la premiere chose a faire.
 
 ### 2. Aucun email ne part — *bloquant pour l'usage reel*
 
@@ -164,23 +212,11 @@ vraies personnes y entrent leurs donnees.
 Les quatre premieres etapes sont sequentielles : chacune conditionne la
 suivante.
 
-1. **Trancher l'authentification.** Deux voies, et c'est la seule vraie
-   decision d'architecture qui reste :
-   - *adopter Supabase Auth* — c'est ce que le schema et les politiques RLS
-     supposent deja, mais il faut reecrire inscription, connexion,
-     verification d'email et reinitialisation par-dessus ;
-   - *garder l'authentification maison* — ajouter `account_secrets` au schema
-     et remplacer les 29 usages de `auth.uid()` par un identifiant transmis
-     autrement. Moins de code a jeter, mais on renonce a ce que Supabase
-     fait bien.
+1. ~~**Trancher l'authentification.**~~ **Fait** : Supabase Auth, derriere un
+   contrat a deux implementations.
 
-   Ma recommandation : **Supabase Auth**. Les politiques RLS sont le filet de
-   securite de cette application, elles sont ecrites autour de `auth.uid()`,
-   et s'en eloigner fragilise ce qui protege les motifs prives.
-
-2. **Transmettre le jeton**, c'est-a-dire passer la session a
-   `getDataAdapter()` partout. Mecanique, mais a faire integralement : un
-   seul appel oublie, et c'est une lecture anonyme.
+2. ~~**Transmettre le jeton.**~~ **Fait** : le client est construit a partir
+   des cookies de la requete.
 
 3. **Rendre les ecritures atomiques.** Soit en portant les ecritures
    composites en fonctions SQL comme les cinq existantes, soit en acceptant

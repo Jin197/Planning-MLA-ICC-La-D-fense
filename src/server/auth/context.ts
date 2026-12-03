@@ -10,7 +10,7 @@ import {
 } from "@/domain/permissions";
 import type { Profile } from "@/domain/types";
 import { getDataAdapter } from "../data";
-import { readSessionUserId } from "./session";
+import { getAuthProvider } from "./index";
 
 /**
  * Contexte d'autorisation. Chaque traitement serveur repart d'ici : session,
@@ -43,19 +43,36 @@ export interface SessionContext {
 }
 
 /**
+ * Identite de la requete, relue une fois par requete.
+ *
+ * C'est aussi par ici que passe le jeton d'acces : `getDataAdapter` le lit
+ * pour que la base sache qui interroge, et donc pour que RLS s'applique.
+ */
+export const getIdentity = cache(async () => getAuthProvider().currentIdentity());
+
+/**
  * `cache` limite la lecture a une fois par requete. Les pages authentifiees
  * ne partagent jamais ce resultat entre utilisateurs.
  */
 export const getSession = cache(async (): Promise<SessionContext | null> => {
-  const userId = await readSessionUserId();
-  if (!userId) return null;
+  const identity = await getIdentity();
+  if (!identity) return null;
   const adapter = getDataAdapter();
   const profile = await adapter.read((tx) =>
-    tx.selectOne("profiles", { where: { id: userId } }),
+    tx.selectOne("profiles", { where: { id: identity.userId } }),
   );
+  /*
+   * Un compte peut exister cote authentification sans profil : juste apres
+   * une inscription dont le declencheur n'a pas encore tourne, ou si le
+   * profil a ete supprime. On ne fabrique pas de session a moitie.
+   */
   if (!profile) return null;
   return {
-    viewer: { userId: profile.id, emailVerified: profile.emailVerifiedAt !== null },
+    viewer: {
+      userId: profile.id,
+      // L'etat de confirmation fait autorite cote fournisseur.
+      emailVerified: identity.emailVerified || profile.emailVerifiedAt !== null,
+    },
     profile,
   };
 });

@@ -77,6 +77,28 @@ Les echecs attendus (droits, conflit de version, validation) remontent comme
 precis. Les echecs d'autorisation levent, parce qu'ils ne doivent jamais etre
 silencieusement ignores.
 
+### `src/server/auth`
+
+Un contrat unique, `AuthProvider`, implemente deux fois — meme principe que
+pour les donnees, et la meme variable decide des deux : une session signee
+localement ne doit jamais ouvrir une base reelle.
+
+| | Demonstration | Supabase |
+| --- | --- | --- |
+| Mots de passe | `account_secrets`, scrypt | Detenus par Supabase Auth |
+| Session | Cookie signe HMAC | Cookies poses par `@supabase/ssr` |
+| Emails de compte | Aucun ; jetons lisibles dans `/dev/boite-mail` | Envoyes par Supabase |
+| Reinitialisation | Jeton recopie dans un formulaire | Lien ouvrant une session de recuperation |
+| Creation du profil | Ecrite par l'application | Declencheur `diapason_handle_new_user` |
+
+Le profil ne peut pas etre ecrit par l'application a l'inscription : aucune
+session n'existe encore, et RLS refuserait. Il est donc cree en base par un
+declencheur, a partir des metadonnees passees a `signUp`.
+
+L'interface ne nomme jamais le fournisseur : elle lit ce qu'il sait faire
+(`sendsAccountEmails`, `resetStyle`) et s'adapte. C'est ce qui evite qu'une
+page affiche un jeton la ou il n'en existe pas.
+
 ### `src/server/data`
 
 Un contrat unique, `DataAdapter`, implemente deux fois.
@@ -88,6 +110,20 @@ Un contrat unique, `DataAdapter`, implemente deux fois.
 | Contraintes | Reproduites en TypeScript dans `store.ts` | Contraintes et index SQL |
 | Autorisations | Services uniquement | Services **et** RLS |
 | Authentification | Cookie signe HMAC, scrypt | Supabase Auth |
+| Identite transmise a la base | Sans objet | Cookies de session, lus a chaque appel |
+
+Le client Supabase est construit **au moment de l'appel**, a partir des
+cookies de la requete. C'est ce qui fait voyager la session jusqu'a
+PostgREST, donc renseigne `auth.uid()`, donc applique RLS. Sans cela la base
+ne verrait personne et refuserait tout. Les appelants n'en savent rien :
+`getDataAdapter()` reste synchrone et sans argument.
+
+Un second mode, `service`, utilise la cle secrete et **contourne RLS**. Il
+est reserve aux taches hors requete, ou aucune session ne peut parler : le
+worker d'emails. Un test de structure
+(`tests/unit/authentification.test.ts`) verifie qu'aucun autre fichier ne le
+demande — sur un chemin atteignable depuis le navigateur, ce serait une
+faille.
 
 Les deux adaptateurs partagent les memes signatures, y compris les cinq
 operations critiques exposees par `rpc` :

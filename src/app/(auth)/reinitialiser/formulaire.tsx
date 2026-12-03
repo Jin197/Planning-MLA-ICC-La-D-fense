@@ -6,7 +6,14 @@ import { ETAT_INITIAL } from "@/lib/form";
 import { SubmitButton } from "@/components/ui/button";
 import { Alerte, Champ, Input } from "@/components/ui/primitives";
 
-export function FormulaireReinitialisation({ jeton }: { jeton: string }) {
+export function FormulaireReinitialisation({
+  jeton,
+  demanderLeJeton,
+}: {
+  jeton: string;
+  /** Faux quand le compte est deja designe par la session de recuperation. */
+  demanderLeJeton: boolean;
+}) {
   const [etat, action] = useActionState(actionReinitialisation, ETAT_INITIAL);
 
   return (
@@ -14,9 +21,18 @@ export function FormulaireReinitialisation({ jeton }: { jeton: string }) {
       {etat.status === "erreur" ? (
         <Alerte ton="erreur">{etat.message}</Alerte>
       ) : null}
-      <Champ label="Jeton" htmlFor="jeton" requis>
-        <Input id="jeton" name="jeton" required defaultValue={etat.valeurs?.jeton ?? jeton} />
-      </Champ>
+      {demanderLeJeton ? (
+        <Champ label="Jeton" htmlFor="jeton" requis>
+          <Input
+            id="jeton"
+            name="jeton"
+            required
+            defaultValue={etat.valeurs?.jeton ?? jeton}
+          />
+        </Champ>
+      ) : (
+        <input type="hidden" name="jeton" value={jeton} />
+      )}
       <Champ
         label="Nouveau mot de passe"
         htmlFor="motDePasse"

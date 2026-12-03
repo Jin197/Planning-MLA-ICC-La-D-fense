@@ -713,3 +713,80 @@ grant execute on function accept_join_request to authenticated;
 grant execute on function change_membership_role to authenticated;
 grant execute on function revoke_membership to authenticated;
 grant execute on function publish_event to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Supabase Auth : creation du profil, et suivi de la confirmation d'email
+--
+-- Le profil ne peut pas etre ecrit par l'application au moment de
+-- l'inscription : aucune session n'existe encore, et RLS refuserait. Il est
+-- donc cree en base, par un declencheur, a partir des metadonnees passees a
+-- `signUp`. `security definer` est necessaire pour ecrire malgre RLS ; le
+-- `search_path` est fige pour qu'aucun objet homonyme ne puisse s'y glisser.
+-- ---------------------------------------------------------------------------
+
+create or replace function diapason_handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  donnees jsonb := coalesce(new.raw_user_meta_data, '{}'::jsonb);
+  prenom text := nullif(trim(donnees ->> 'first_name'), '');
+  nom text := nullif(trim(donnees ->> 'last_name'), '');
+  choix text := coalesce(donnees ->> 'onboarding_choice', 'membre');
+begin
+  -- Un compte cree hors du formulaire (invitation, console) n'a pas de
+  -- metadonnees : on retombe sur l'email plutot que d'echouer et de bloquer
+  -- la creation du compte.
+  insert into profiles (
+    id, email, first_name, last_name,
+    declared_ministry, description, onboarding_choice, email_verified_at
+  )
+  values (
+    new.id,
+    new.email,
+    coalesce(prenom, split_part(new.email, '@', 1)),
+    coalesce(nom, '-'),
+    coalesce(donnees ->> 'declared_ministry', ''),
+    nullif(trim(donnees ->> 'description'), ''),
+    case when choix = 'responsable' then 'responsable' else 'membre' end::onboarding_choice,
+    new.email_confirmed_at
+  )
+  on conflict (id) do nothing;
+
+  insert into notification_preferences (user_id)
+  values (new.id)
+  on conflict (user_id) do nothing;
+
+  return new;
+end;
+$$;
+
+create trigger diapason_on_auth_user_created
+  after insert on auth.users
+  for each row execute function diapason_handle_new_user();
+
+-- La confirmation de l'email est detenue par Supabase Auth. Le profil la
+-- recopie pour que l'application la lise sans interroger le schema `auth`.
+create or replace function diapason_sync_email_confirmation()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.email_confirmed_at is distinct from old.email_confirmed_at
+     or new.email is distinct from old.email then
+    update profiles
+    set email_verified_at = new.email_confirmed_at,
+        email = new.email
+    where id = new.id;
+  end if;
+  return new;
+end;
+$$;
+
+create trigger diapason_on_auth_user_updated
+  after update on auth.users
+  for each row execute function diapason_sync_email_confirmation();

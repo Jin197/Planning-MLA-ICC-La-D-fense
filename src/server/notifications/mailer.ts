@@ -105,7 +105,9 @@ export async function processOutbox(
   options: { limit?: number; provider?: EmailProvider } = {},
 ): Promise<WorkerReport> {
   const provider = options.provider ?? resolveProvider();
-  const adapter = getDataAdapter();
+  // Hors requete : aucun utilisateur ne peut parler ici, le worker
+  // s'authentifie donc avec la cle de service.
+  const adapter = getDataAdapter({ service: true });
   const limit = options.limit ?? 25;
 
   const due = await adapter.read(async (tx) => {
@@ -193,7 +195,9 @@ export async function processOutbox(
 
 /** Contenu de la file, pour la page de developpement. */
 export async function listOutbox(limit = 50): Promise<OutboxEntry[]> {
-  const adapter = getDataAdapter();
+  // Hors requete : aucun utilisateur ne peut parler ici, le worker
+  // s'authentifie donc avec la cle de service.
+  const adapter = getDataAdapter({ service: true });
   return adapter.read((tx) =>
     tx.select("notification_outbox", {
       orderBy: { column: "createdAt", direction: "desc" },

@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { isDemoMode } from "@/server/data";
 import { requireSession } from "@/server/auth/context";
-import { pendingAccountTokens } from "@/server/services/accounts";
+import { pendingAccountTokens } from "@/server/auth/demo-provider";
 import { listOutbox, resolveProvider } from "@/server/notifications/mailer";
 import {
   Alerte,
